@@ -423,6 +423,7 @@ int wmain() {
     std::vector<PfData> pfs;
     std::vector<std::vector<const FileInfo*>> pfFiles;
     std::map<std::wstring, std::pair<const FileInfo*, std::set<std::wstring>>> renamedAll;
+    std::map<std::wstring, std::wstring> allPaths;
 
     for (auto& name : pfNames) {
         wprintf(L"  %ls\n", name.c_str());
@@ -432,6 +433,7 @@ int wmain() {
         for (auto& raw : d.files) {
             std::wstring p = ResolvePath(raw, vm);
             if (!seen.insert(Lower(p)).second) continue;
+            allPaths.emplace(Lower(p), p);
             const FileInfo& fi = GetInfo(p);
             list.push_back(&fi);
             if (fi.renamed) {
@@ -519,7 +521,22 @@ int wmain() {
     WriteFile(h, bytes.data(), (DWORD)bytes.size(), &wr, nullptr);
     CloseHandle(h);
 
+    std::wstring pathsOut = outPath.substr(0, outPath.find_last_of(L'\\') + 1) + L"DLLPaths.txt";
+    std::wstring po;
+    for (auto& kv : allPaths) po += kv.second + L"\r\n";
+    std::string pbytes = ToUtf8(po);
+    h = CreateFileW(pathsOut.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        wprintf(L"Could not write %ls (error %lu)\n", pathsOut.c_str(), GetLastError());
+        return 1;
+    }
+    wr = 0;
+    if (!pbytes.empty()) WriteFile(h, pbytes.data(), (DWORD)pbytes.size(), &wr, nullptr);
+    CloseHandle(h);
+
     wprintf(L"\nDone. Report written to %ls\n", outPath.c_str());
+    wprintf(L"Path list written to %ls (%zu paths)\n", pathsOut.c_str(), allPaths.size());
     if (accessDenied) wprintf(L"WARNING: access denied to Prefetch - run as Administrator.\n");
     return 0;
 }
